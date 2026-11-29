@@ -1,0 +1,9 @@
+{
+  "name": "phishguard-ai-cli",
+  "version": "1.0.0",
+  "description": "CLI client for the PhishGuard AI scanning API with local rule-only fallback.",
+  "type": "module",
+  "bin": { "phishguard": "./bin/phishguard.mjs" },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

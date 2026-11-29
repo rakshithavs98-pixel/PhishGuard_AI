@@ -1,0 +1,16 @@
+{
+  "name": "phishguard-ai-mobile-wrapper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional Capacitor Android wrapper for the hosted PhishGuard AI PWA.",
+  "scripts": {
+    "add:android": "cap add android",
+    "sync": "cap sync android",
+    "open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/cli": "^8.5.3",
+    "@capacitor/core": "^8.5.3"
+  }
+}

@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","framework":"nextjs","regions":["bom1"],"functions":{"src/app/api/scan/route.ts":{"maxDuration":30}}}

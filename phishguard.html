@@ -1,0 +1,2236 @@
+<title>PhishGuard AI</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+
+<!-- jsQR for QR code decoding -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js"></script>
+
+<style>
+/* ═══════════════════════════════════════════════════════
+   DESIGN TOKENS — dark-first cybersecurity aesthetic
+   Layout: sidebar + main content + results panel
+═══════════════════════════════════════════════════════ */
+:root {
+  /* Dark palette (default) */
+  --bg-deep:    #080C14;
+  --bg-panel:   #0D1220;
+  --bg-card:    #111827;
+  --bg-input:   #151D2E;
+  --border:     #1E2D45;
+  --border-hi:  #2D4A6B;
+
+  --text-pri:   #E8EDF5;
+  --text-sec:   #8B9EB8;
+  --text-dim:   #4A5C75;
+
+  --accent:     #00D4FF;
+  --accent-dim: #003D5C;
+  --accent-glo: rgba(0, 212, 255, 0.15);
+
+  --safe:       #22C55E;
+  --warn:       #F59E0B;
+  --danger:     #EF4444;
+  --phish:      #DC2626;
+  --safe-dim:   rgba(34, 197, 94, 0.15);
+  --warn-dim:   rgba(245, 158, 11, 0.15);
+  --danger-dim: rgba(239, 68, 68, 0.15);
+
+  --radius-sm:  6px;
+  --radius-md:  10px;
+  --radius-lg:  16px;
+
+  --font-ui:    'Space Grotesk', system-ui, sans-serif;
+  --font-mono:  'JetBrains Mono', 'Cascadia Code', monospace;
+
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg-deep:    #F0F4FA;
+    --bg-panel:   #FFFFFF;
+    --bg-card:    #F8FAFC;
+    --bg-input:   #FFFFFF;
+    --border:     #D1DCF0;
+    --border-hi:  #7BA7D4;
+    --text-pri:   #0F172A;
+    --text-sec:   #475569;
+    --text-dim:   #94A3B8;
+    --accent:     #0284C7;
+    --accent-dim: #E0F2FE;
+    --accent-glo: rgba(2, 132, 199, 0.10);
+    --safe:       #16A34A;
+    --warn:       #D97706;
+    --danger:     #DC2626;
+    --phish:      #B91C1C;
+    --safe-dim:   rgba(22, 163, 74, 0.12);
+    --warn-dim:   rgba(217, 119, 6, 0.12);
+    --danger-dim: rgba(220, 38, 38, 0.12);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg-deep:    #F0F4FA;
+  --bg-panel:   #FFFFFF;
+  --bg-card:    #F8FAFC;
+  --bg-input:   #FFFFFF;
+  --border:     #D1DCF0;
+  --border-hi:  #7BA7D4;
+  --text-pri:   #0F172A;
+  --text-sec:   #475569;
+  --text-dim:   #94A3B8;
+  --accent:     #0284C7;
+  --accent-dim: #E0F2FE;
+  --accent-glo: rgba(2, 132, 199, 0.10);
+  --safe:       #16A34A;
+  --warn:       #D97706;
+  --danger:     #DC2626;
+  --phish:      #B91C1C;
+  --safe-dim:   rgba(22, 163, 74, 0.12);
+  --warn-dim:   rgba(217, 119, 6, 0.12);
+  --danger-dim: rgba(220, 38, 38, 0.12);
+  color-scheme: light;
+}
+
+/* ── Reset & Base ─────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  background: var(--bg-deep);
+  color: var(--text-pri);
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+/* ── Layout ───────────────────────────────────────────── */
+.app-shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: 52px 1fr;
+  grid-template-areas:
+    "header header"
+    "sidebar main";
+  min-height: 100%;
+}
+@media (max-width: 700px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "header"
+      "main";
+  }
+  .sidebar { display: none; }
+  .sidebar.open { display: flex; position: fixed; top: 52px; left: 0; bottom: 0; width: 220px; z-index: 100; }
+}
+
+/* ── Header ───────────────────────────────────────────── */
+header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 50;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text-pri);
+  text-decoration: none;
+}
+.logo-icon {
+  width: 28px; height: 28px;
+  background: linear-gradient(135deg, var(--accent), #0070A8);
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.logo-text span { color: var(--accent); }
+.header-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lang-btn {
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-sec);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.lang-btn:hover, .lang-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.menu-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  color: var(--text-sec);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+}
+@media (max-width: 700px) { .menu-btn { display: flex; } }
+
+/* ── Sidebar ──────────────────────────────────────────── */
+.sidebar {
+  grid-area: sidebar;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+.sidebar-section {
+  padding: 6px 16px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  color: var(--text-sec);
+  cursor: pointer;
+  border-radius: 0;
+  transition: all 0.15s;
+  font-size: 13.5px;
+  border-left: 2px solid transparent;
+  user-select: none;
+}
+.nav-item:hover { background: var(--bg-card); color: var(--text-pri); }
+.nav-item.active {
+  background: var(--accent-glo);
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+.nav-item .icon { font-size: 16px; width: 20px; text-align: center; }
+.engine-status {
+  margin: auto 0 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.engine-status-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.engine-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-sec);
+  padding: 3px 0;
+}
+.dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot.green { background: var(--safe); box-shadow: 0 0 6px var(--safe); }
+.dot.yellow { background: var(--warn); }
+.dot.gray { background: var(--text-dim); }
+
+/* ── Main ─────────────────────────────────────────────── */
+main {
+  grid-area: main;
+  overflow-y: auto;
+  padding: 24px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ── Scanner card ─────────────────────────────────────── */
+.scanner-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.scanner-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scanner-tabs::-webkit-scrollbar { display: none; }
+.tab-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 13px 18px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-sec);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.tab-btn:hover { color: var(--text-pri); background: var(--bg-card); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+.tab-pane { display: none; padding: 20px; }
+.tab-pane.active { display: flex; flex-direction: column; gap: 14px; }
+
+/* ── Form elements ────────────────────────────────────── */
+label { font-size: 12px; font-weight: 600; color: var(--text-sec); letter-spacing: 0.03em; }
+textarea, input[type="text"], input[type="password"] {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  color: var(--text-pri);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.2s;
+}
+textarea:focus, input:focus { border-color: var(--border-hi); }
+textarea { min-height: 120px; }
+
+/* ── Drop zone ────────────────────────────────────────── */
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-md);
+  padding: 32px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-glo);
+}
+.drop-zone input[type="file"] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+.drop-icon { font-size: 32px; margin-bottom: 8px; }
+.drop-label { color: var(--text-sec); font-size: 13px; }
+.drop-hint { color: var(--text-dim); font-size: 12px; margin-top: 4px; }
+.preview-img {
+  max-height: 200px;
+  border-radius: var(--radius-sm);
+  margin: 8px auto 0;
+  display: block;
+}
+
+/* ── Buttons ──────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+  text-decoration: none;
+}
+.btn-primary {
+  background: var(--accent);
+  color: #080C14;
+}
+.btn-primary:hover { filter: brightness(1.15); }
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-sec);
+}
+.btn-ghost:hover { border-color: var(--border-hi); color: var(--text-pri); }
+.btn-safe { background: var(--safe-dim); color: var(--safe); border: 1px solid var(--safe); }
+.btn-danger { background: var(--danger-dim); color: var(--danger); border: 1px solid var(--danger); }
+
+/* ── Usage bar ────────────────────────────────────────── */
+.usage-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.usage-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--bg-card);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.usage-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.5s;
+}
+
+/* ── Results panel ────────────────────────────────────── */
+.results-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.results-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.results-header h2 { font-size: 14px; font-weight: 600; }
+
+/* ── Gauge animation — WOW #1 ─────────────────────────── */
+.gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+}
+.gauge-svg { width: 200px; height: 110px; overflow: visible; }
+.gauge-bg { fill: none; stroke: var(--border); stroke-width: 14; }
+.gauge-arc {
+  fill: none;
+  stroke-width: 14;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.2s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.5s;
+}
+.gauge-score {
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: 700;
+  fill: var(--text-pri);
+  text-anchor: middle;
+}
+.gauge-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  fill: var(--text-sec);
+  text-anchor: middle;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.verdict-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── Thinking feed — WOW #2 ──────────────────────────── */
+.thinking-wrap {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.thinking-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.thinking-feed {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-sec);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 130px;
+  overflow-y: auto;
+}
+.feed-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  opacity: 0;
+  transform: translateY(4px);
+  animation: feedIn 0.3s ease forwards;
+}
+@keyframes feedIn {
+  to { opacity: 1; transform: translateY(0); }
+}
+.feed-line .ts { color: var(--text-dim); flex-shrink: 0; }
+.feed-line .msg { color: var(--text-sec); }
+.feed-line .msg.ok { color: var(--safe); }
+.feed-line .msg.warn { color: var(--warn); }
+.feed-line .msg.err { color: var(--danger); }
+.pulse-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: pulse 1s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+
+/* ── Evidence exhibits — WOW #3 ──────────────────────── */
+.exhibits-wrap {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.exhibits-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.exhibit-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(-12px);
+  animation: slideIn 0.4s ease forwards;
+}
+@keyframes slideIn {
+  to { opacity: 1; transform: translateX(0); }
+}
+.exhibit-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+.exhibit-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  letter-spacing: 0.05em;
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+.exhibit-title { font-size: 13px; font-weight: 600; flex: 1; }
+.exhibit-sev {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+.exhibit-sev.low { background: var(--safe-dim); color: var(--safe); }
+.exhibit-sev.med { background: var(--warn-dim); color: var(--warn); }
+.exhibit-sev.high { background: var(--danger-dim); color: var(--danger); }
+.exhibit-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.exhibit-fragment {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--bg-deep);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  color: var(--warn);
+  border-left: 3px solid var(--warn);
+  word-break: break-all;
+}
+.exhibit-explain { font-size: 13px; color: var(--text-sec); }
+.exhibit-explain strong { color: var(--text-pri); }
+
+/* ── Summary cards ────────────────────────────────────── */
+.summary-wrap {
+  padding: 16px 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) { .summary-wrap { grid-template-columns: 1fr; } }
+.summary-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+}
+.summary-card-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+.summary-card p { font-size: 13px; color: var(--text-sec); line-height: 1.6; }
+.what-to-do-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.what-to-do-list li {
+  display: flex;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text-sec);
+}
+.what-to-do-list li::before {
+  content: '→';
+  color: var(--accent);
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+.engines-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+}
+.engine-pill {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-sec);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── HITL Modal ────────────────────────────────────────── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(4px);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  max-width: 500px;
+  width: 100%;
+  transform: scale(0.95) translateY(10px);
+  transition: transform 0.25s;
+}
+.modal-overlay.open .modal { transform: scale(1) translateY(0); }
+.modal-title { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+.modal-reason { font-size: 13px; color: var(--text-sec); margin-bottom: 20px; line-height: 1.6; }
+.modal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.modal-detail { display: none; margin-top: 16px; }
+.modal-detail.open { display: block; }
+.technical-summary {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--bg-deep);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  color: var(--text-sec);
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ── Settings panel ────────────────────────────────────── */
+.settings-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-panel h3 { font-size: 14px; font-weight: 600; }
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.settings-row label { margin-bottom: 3px; }
+.settings-hint { font-size: 12px; color: var(--text-dim); }
+
+/* ── History ───────────────────────────────────────────── */
+.history-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.history-item:hover { border-color: var(--border-hi); }
+.history-score-badge {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  width: 40px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.history-info { flex: 1; min-width: 0; }
+.history-preview {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-pri);
+}
+.history-meta { font-size: 11px; color: var(--text-dim); }
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-dim);
+}
+.empty-state .empty-icon { font-size: 40px; margin-bottom: 10px; }
+.empty-state p { font-size: 13px; }
+
+/* ── Toasts ────────────────────────────────────────────── */
+.toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--text-pri);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+  pointer-events: all;
+}
+.toast.success { border-color: var(--safe); color: var(--safe); }
+.toast.error { border-color: var(--danger); color: var(--danger); }
+@keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes toastOut { to { opacity: 0; transform: translateX(20px); } }
+
+/* ── Spinner ───────────────────────────────────────────── */
+.spinner {
+  display: inline-block;
+  width: 14px; height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Misc ──────────────────────────────────────────────── */
+.section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.confidence-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 14px;
+}
+.confidence-label { font-size: 12px; color: var(--text-dim); flex-shrink: 0; }
+.confidence-bar { flex: 1; height: 5px; background: var(--bg-card); border-radius: 3px; overflow: hidden; }
+.confidence-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), #00AAFF);
+  transition: width 1s ease;
+}
+.confidence-val { font-family: var(--font-mono); font-size: 12px; color: var(--text-sec); flex-shrink: 0; }
+</style>
+
+<!-- ════════════════════════════════════════════════════════
+     MARKUP
+═══════════════════════════════════════════════════════════ -->
+<div class="app-shell">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛡️</div>
+      <div class="logo-text">Phish<span>Guard</span> AI</div>
+    </div>
+    <div class="header-right">
+      <button class="lang-btn active" data-lang="en">EN</button>
+      <button class="lang-btn" data-lang="ta">தமிழ்</button>
+      <button class="lang-btn" data-lang="hi">हिंदी</button>
+      <button class="btn btn-ghost" id="settingsBtn" style="padding:5px 10px;font-size:12px;">⚙ Settings</button>
+      <button class="menu-btn" id="menuBtn">☰</button>
+    </div>
+  </header>
+
+  <!-- Sidebar -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-section" data-i18n="nav_scanners">Scanners</div>
+    <div class="nav-item active" data-view="scanner" data-tab="email">
+      <span class="icon">✉️</span>
+      <span data-i18n="nav_email">Email</span>
+    </div>
+    <div class="nav-item" data-view="scanner" data-tab="whatsapp">
+      <span class="icon">💬</span>
+      <span data-i18n="nav_sms">WhatsApp / SMS</span>
+    </div>
+    <div class="nav-item" data-view="scanner" data-tab="image">
+      <span class="icon">🖼️</span>
+      <span data-i18n="nav_image">Screenshot</span>
+    </div>
+    <div class="nav-item" data-view="scanner" data-tab="qr">
+      <span class="icon">📷</span>
+      <span data-i18n="nav_qr">QR Code</span>
+    </div>
+
+    <div class="sidebar-section" style="margin-top:8px;" data-i18n="nav_tools">Tools</div>
+    <div class="nav-item" data-view="history">
+      <span class="icon">📋</span>
+      <span data-i18n="nav_history">Scan History</span>
+    </div>
+    <div class="nav-item" data-view="about">
+      <span class="icon">ℹ️</span>
+      <span data-i18n="nav_about">About</span>
+    </div>
+
+    <div class="engine-status">
+      <div class="engine-status-title" data-i18n="engine_status">Engine Status</div>
+      <div class="engine-row">
+        <div class="dot green"></div>
+        <span>Rule Engine</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--safe)">ON</span>
+      </div>
+      <div class="engine-row" id="hfStatusRow">
+        <div class="dot gray" id="hfDot"></div>
+        <span>HuggingFace</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--text-dim)" id="hfStatusLabel">No key</span>
+      </div>
+      <div class="engine-row" id="gemStatusRow">
+        <div class="dot gray" id="gemDot"></div>
+        <span>Gemini</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--text-dim)" id="gemStatusLabel">No key</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <main id="mainContent">
+
+    <!-- ── Scanner view ── -->
+    <div id="view-scanner">
+      <div class="scanner-card">
+        <div class="scanner-tabs">
+          <button class="tab-btn active" data-tab="email">✉️ <span data-i18n="tab_email">Email</span></button>
+          <button class="tab-btn" data-tab="whatsapp">💬 <span data-i18n="tab_whatsapp">WhatsApp / SMS</span></button>
+          <button class="tab-btn" data-tab="image">🖼️ <span data-i18n="tab_image">Screenshot</span></button>
+          <button class="tab-btn" data-tab="qr">📷 <span data-i18n="tab_qr">QR Code</span></button>
+        </div>
+
+        <!-- Email tab -->
+        <div class="tab-pane active" id="tab-email">
+          <label data-i18n="email_label">Paste email content (headers + body)</label>
+          <textarea id="emailInput" rows="8" placeholder="From: support@paypa1.com&#10;Subject: Urgent: Verify your account&#10;&#10;Dear Customer, your account has been suspended..."></textarea>
+          <div class="usage-bar-wrap">
+            <span id="usageText">5/5 scans remaining</span>
+            <div class="usage-bar"><div class="usage-fill" id="usageFill" style="width:100%"></div></div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="scanEmailBtn">
+              <span class="spinner" id="emailSpinner" hidden></span>
+              🔍 <span data-i18n="btn_scan">Scan Now</span>
+            </button>
+            <button class="btn btn-ghost" id="demoEmailBtn" data-i18n="btn_demo">Try Demo</button>
+          </div>
+        </div>
+
+        <!-- WhatsApp/SMS tab -->
+        <div class="tab-pane" id="tab-whatsapp">
+          <label data-i18n="sms_label">Paste WhatsApp or SMS message</label>
+          <textarea id="whatsappInput" rows="6" placeholder="URGENT: Your bank account has been locked. Click here to verify: bit.ly/3xK9mP2"></textarea>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-primary" id="scanWhatsappBtn">
+              <span class="spinner" id="whatsappSpinner" hidden></span>
+              🔍 <span data-i18n="btn_scan">Scan Now</span>
+            </button>
+            <button class="btn btn-ghost" id="demoWhatsappBtn" data-i18n="btn_demo">Try Demo</button>
+          </div>
+        </div>
+
+        <!-- Image/Screenshot tab -->
+        <div class="tab-pane" id="tab-image">
+          <label data-i18n="image_label">Upload screenshot to analyze</label>
+          <div class="drop-zone" id="imageDropZone">
+            <input type="file" id="imageFile" accept="image/*">
+            <div class="drop-icon">📸</div>
+            <div class="drop-label" data-i18n="drop_label">Drop screenshot here or click to browse</div>
+            <div class="drop-hint" data-i18n="drop_hint">PNG, JPG, WEBP — analyzed by AI (Gemini vision)</div>
+            <img class="preview-img" id="imagePreview" hidden>
+          </div>
+          <textarea id="imageCaption" rows="2" placeholder="Optional: describe or paste extracted text from screenshot..." style="margin-top:4px;"></textarea>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-primary" id="scanImageBtn">
+              <span class="spinner" id="imageSpinner" hidden></span>
+              🔍 <span data-i18n="btn_analyze">Analyze Image</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- QR tab -->
+        <div class="tab-pane" id="tab-qr">
+          <label data-i18n="qr_label">Upload QR code image to decode and check</label>
+          <div class="drop-zone" id="qrDropZone">
+            <input type="file" id="qrFile" accept="image/*">
+            <div class="drop-icon">📷</div>
+            <div class="drop-label" data-i18n="qr_drop">Drop QR code image here</div>
+            <div class="drop-hint" data-i18n="qr_hint">Decoded locally (no upload) then checked for phishing</div>
+            <img class="preview-img" id="qrPreview" hidden>
+          </div>
+          <div id="qrDecoded" hidden style="font-family:var(--font-mono);font-size:12px;color:var(--warn);background:var(--bg-deep);padding:10px;border-radius:var(--radius-sm);word-break:break-all;margin-top:8px;"></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+            <button class="btn btn-primary" id="scanQrBtn" disabled>
+              <span class="spinner" id="qrSpinner" hidden></span>
+              🔍 <span data-i18n="btn_scan_qr">Scan QR URL</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="resultsPanel" hidden>
+        <div class="results-panel">
+          <div class="results-header">
+            <h2 data-i18n="results_title">Analysis Results</h2>
+            <div id="verdictPill" class="verdict-pill" style="margin-left:auto;"></div>
+          </div>
+
+          <!-- Gauge -->
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="-10 0 220 110">
+              <path class="gauge-bg" d="M10 95 A90 90 0 0 1 190 95" />
+              <path class="gauge-arc" id="gaugeArc" d="M10 95 A90 90 0 0 1 190 95"
+                style="stroke-dasharray:283;stroke-dashoffset:283;" />
+              <text class="gauge-score" id="gaugeScore" x="100" y="88">0</text>
+              <text class="gauge-label" x="100" y="102">RISK SCORE / 100</text>
+            </svg>
+            <div class="confidence-bar-row" style="padding:0;width:200px;">
+              <span class="confidence-label" data-i18n="conf_label">Confidence</span>
+              <div class="confidence-bar" style="flex:1;"><div class="confidence-fill" id="confFill" style="width:0%"></div></div>
+              <span class="confidence-val" id="confVal">0%</span>
+            </div>
+          </div>
+
+          <!-- Thinking feed -->
+          <div class="thinking-wrap">
+            <div class="thinking-title">
+              <span class="pulse-dot" id="thinkingPulse"></span>
+              <span data-i18n="thinking_title">AI Reasoning Feed</span>
+            </div>
+            <div class="thinking-feed" id="thinkingFeed"></div>
+          </div>
+
+          <!-- Evidence exhibits -->
+          <div class="exhibits-wrap" id="exhibitsWrap">
+            <div class="exhibits-title" data-i18n="exhibits_title">Evidence Exhibits</div>
+          </div>
+
+          <!-- Summary -->
+          <div class="summary-wrap" id="summaryWrap"></div>
+
+          <!-- Engines used -->
+          <div class="engines-row" id="enginesRow"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── History view ── -->
+    <div id="view-history" hidden>
+      <div class="section-title" data-i18n="history_title">Scan History</div>
+      <div id="historyList" class="history-wrap"></div>
+    </div>
+
+    <!-- ── About view ── -->
+    <div id="view-about" hidden>
+      <div class="results-panel">
+        <div class="results-header"><h2>About PhishGuard AI</h2></div>
+        <div style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+          <p style="font-size:13px;color:var(--text-sec);line-height:1.7;">
+            <strong style="color:var(--accent)">PhishGuard AI</strong> — Every scam. Every channel. Caught before you see it.
+          </p>
+          <p style="font-size:13px;color:var(--text-sec);line-height:1.7;">
+            Built with a dual-AI architecture: <strong>HuggingFace free models</strong> (primary) →
+            <strong>Google Gemini</strong> (fallback) → <strong>Rule Engine</strong> (always-on).
+            Detects phishing across email, WhatsApp/SMS, screenshots, and QR codes.
+          </p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="summary-card">
+              <div class="summary-card-title">HuggingFace Models</div>
+              <p style="font-size:12px;font-family:var(--font-mono);">
+                facebook/bart-large-mnli<br>
+                mrm8488/bert-tiny-finetuned-sms-spam-detection<br>
+                distilbert-base-uncased-finetuned-sst-2-english
+              </p>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-title">Capabilities</div>
+              <p>4-channel scanning, Evidence exhibits, HITL review, Multilingual (EN/Tamil/Hindi), Rate limiter, Scan history</p>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--text-dim);">
+            Built for PhishGuard AI Hackathon · B.Tech IT 2nd year project
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Settings view (inline) ── -->
+    <div id="view-settings" hidden>
+      <div class="settings-panel">
+        <h3>⚙️ Settings</h3>
+        <div class="settings-row">
+          <label>HuggingFace API Key (free tier)</label>
+          <input type="password" id="hfKeyInput" placeholder="hf_xxxxxxxxxxxxxxxx">
+          <span class="settings-hint">Get a free token at huggingface.co/settings/tokens. Used as primary AI engine.</span>
+        </div>
+        <div class="settings-row">
+          <label>Gemini API Key (fallback)</label>
+          <input type="password" id="gemKeyInput" placeholder="AIzaSy...">
+          <span class="settings-hint">Get at aistudio.google.com/apikey. Used when HuggingFace is unavailable.</span>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-primary" id="saveKeysBtn">💾 Save Keys</button>
+          <button class="btn btn-ghost" id="clearKeysBtn">🗑 Clear</button>
+        </div>
+        <div style="font-size:12px;color:var(--text-dim);">
+          Keys are stored only in your browser (localStorage) and never sent to any server except the respective AI APIs.
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- HITL Modal -->
+<div class="modal-overlay" id="hitlOverlay">
+  <div class="modal">
+    <div class="modal-title">⚠️ <span data-i18n="hitl_title">Human Review Requested</span></div>
+    <div class="modal-reason" id="hitlReason"></div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="hitlScam" data-i18n="hitl_scam">🚨 Confirm Scam</button>
+      <button class="btn btn-safe" id="hitlSafe" data-i18n="hitl_safe">✅ Mark Safe</button>
+      <button class="btn btn-ghost" id="hitlMore" data-i18n="hitl_more">📄 Show Technical Details</button>
+    </div>
+    <div class="modal-detail" id="hitlDetail">
+      <div class="technical-summary" id="hitlTechnical"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ════════════════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════════════════ -->
+<script>
+(function() {
+'use strict';
+
+// ── i18n strings ────────────────────────────────────────
+const I18N = {
+  en: {
+    nav_scanners:'Scanners', nav_email:'Email', nav_sms:'WhatsApp / SMS',
+    nav_image:'Screenshot', nav_qr:'QR Code', nav_tools:'Tools',
+    nav_history:'Scan History', nav_about:'About', engine_status:'Engine Status',
+    tab_email:'Email', tab_whatsapp:'WhatsApp / SMS', tab_image:'Screenshot', tab_qr:'QR Code',
+    email_label:'Paste email content (headers + body)',
+    sms_label:'Paste WhatsApp or SMS message',
+    image_label:'Upload screenshot to analyze',
+    qr_label:'Upload QR code image to decode and check',
+    drop_label:'Drop screenshot here or click to browse',
+    drop_hint:'PNG, JPG, WEBP — analyzed by AI (Gemini vision)',
+    qr_drop:'Drop QR code image here',
+    qr_hint:'Decoded locally (no upload) then checked for phishing',
+    btn_scan:'Scan Now', btn_demo:'Try Demo', btn_analyze:'Analyze Image',
+    btn_scan_qr:'Scan QR URL',
+    results_title:'Analysis Results',
+    conf_label:'Confidence',
+    thinking_title:'AI Reasoning Feed',
+    exhibits_title:'Evidence Exhibits',
+    history_title:'Scan History',
+    hitl_title:'Human Review Requested',
+    hitl_scam:'🚨 Confirm Scam', hitl_safe:'✅ Mark Safe', hitl_more:'📄 Technical Details',
+    verdict_safe:'SAFE', verdict_suspicious:'SUSPICIOUS', verdict_dangerous:'DANGEROUS', verdict_phishing:'PHISHING',
+  },
+  ta: {
+    nav_scanners:'ஸ்கேனர்கள்', nav_email:'மின்னஞ்சல்', nav_sms:'வாட்ஸாப் / SMS',
+    nav_image:'திரைக்காட்சி', nav_qr:'QR குறியீடு', nav_tools:'கருவிகள்',
+    nav_history:'ஸ்கேன் வரலாறு', nav_about:'பற்றி', engine_status:'இயந்திர நிலை',
+    tab_email:'மின்னஞ்சல்', tab_whatsapp:'வாட்ஸாப் / SMS', tab_image:'திரைக்காட்சி', tab_qr:'QR குறியீடு',
+    email_label:'மின்னஞ்சல் உள்ளடக்கத்தை ஒட்டவும்',
+    sms_label:'வாட்ஸாப் அல்லது SMS செய்தியை ஒட்டவும்',
+    image_label:'பகுப்பாய்வுக்கு திரைக்காட்சி பதிவேற்றவும்',
+    qr_label:'QR குறியீடு படத்தை பதிவேற்றவும்',
+    drop_label:'இங்கே திரைக்காட்சியை இழுக்கவும்',
+    drop_hint:'PNG, JPG, WEBP — AI மூலம் பகுப்பாய்வு',
+    qr_drop:'QR குறியீடு படத்தை இழுக்கவும்',
+    qr_hint:'உள்ளூரில் டிகோட் செய்யப்பட்டது',
+    btn_scan:'இப்போது ஸ்கேன் செய்', btn_demo:'டெமோ முயற்சி', btn_analyze:'படத்தை பகுப்பாய்வு செய்',
+    btn_scan_qr:'QR URL ஸ்கேன் செய்',
+    results_title:'பகுப்பாய்வு முடிவுகள்',
+    conf_label:'நம்பகத்தன்மை',
+    thinking_title:'AI சிந்தனை பாய்வு',
+    exhibits_title:'ஆதார அட்டைகள்',
+    history_title:'ஸ்கேன் வரலாறு',
+    hitl_title:'மனித மதிப்பாய்வு தேவை',
+    hitl_scam:'🚨 மோசடி உறுதிப்படுத்து', hitl_safe:'✅ பாதுகாப்பானது', hitl_more:'📄 தொழில்நுட்ப விவரங்கள்',
+    verdict_safe:'பாதுகாப்பானது', verdict_suspicious:'சந்தேகமானது', verdict_dangerous:'ஆபத்தானது', verdict_phishing:'ஃபிஷிங்',
+  },
+  hi: {
+    nav_scanners:'स्कैनर', nav_email:'ईमेल', nav_sms:'व्हाट्सएप / SMS',
+    nav_image:'स्क्रीनशॉट', nav_qr:'QR कोड', nav_tools:'उपकरण',
+    nav_history:'स्कैन इतिहास', nav_about:'के बारे में', engine_status:'इंजन स्थिति',
+    tab_email:'ईमेल', tab_whatsapp:'व्हाट्सएप / SMS', tab_image:'स्क्रीनशॉट', tab_qr:'QR कोड',
+    email_label:'ईमेल सामग्री यहाँ चिपकाएँ',
+    sms_label:'व्हाट्सएप या SMS संदेश चिपकाएँ',
+    image_label:'स्क्रीनशॉट अपलोड करें',
+    qr_label:'QR कोड छवि अपलोड करें',
+    drop_label:'स्क्रीनशॉट यहाँ खींचें या ब्राउज़ करें',
+    drop_hint:'PNG, JPG, WEBP — AI द्वारा विश्लेषण',
+    qr_drop:'QR कोड छवि यहाँ खींचें',
+    qr_hint:'स्थानीय रूप से डीकोड किया गया',
+    btn_scan:'अभी स्कैन करें', btn_demo:'डेमो आज़माएँ', btn_analyze:'छवि विश्लेषण करें',
+    btn_scan_qr:'QR URL स्कैन करें',
+    results_title:'विश्लेषण परिणाम',
+    conf_label:'विश्वास',
+    thinking_title:'AI सोच फ़ीड',
+    exhibits_title:'साक्ष्य प्रदर्श',
+    history_title:'स्कैन इतिहास',
+    hitl_title:'मानव समीक्षा अनुरोध',
+    hitl_scam:'🚨 स्कैम की पुष्टि', hitl_safe:'✅ सुरक्षित चिह्नित करें', hitl_more:'📄 तकनीकी विवरण',
+    verdict_safe:'सुरक्षित', verdict_suspicious:'संदिग्ध', verdict_dangerous:'खतरनाक', verdict_phishing:'फ़िशिंग',
+  }
+};
+let lang = 'en';
+function t(key) { return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key; }
+function applyI18n() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    el.textContent = t(k);
+  });
+}
+
+// ── Storage helpers ─────────────────────────────────────
+function lsGet(k, def) {
+  try { const v = localStorage.getItem(k); return v !== null ? JSON.parse(v) : def; }
+  catch { return def; }
+}
+function lsSet(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+}
+
+// ── Rate limiter (token bucket, 5/hour) ─────────────────
+const RATE_LIMIT = { max: 5, windowMs: 3600000 };
+function getRateState() {
+  return lsGet('pg_rate', { tokens: RATE_LIMIT.max, lastRefill: Date.now() });
+}
+function consumeToken() {
+  let s = getRateState();
+  const now = Date.now();
+  const elapsed = now - s.lastRefill;
+  if (elapsed >= RATE_LIMIT.windowMs) {
+    s = { tokens: RATE_LIMIT.max, lastRefill: now };
+  }
+  if (s.tokens <= 0) return false;
+  s.tokens--;
+  lsSet('pg_rate', s);
+  return true;
+}
+function getRemainingTokens() {
+  let s = getRateState();
+  const elapsed = Date.now() - s.lastRefill;
+  if (elapsed >= RATE_LIMIT.windowMs) return RATE_LIMIT.max;
+  return s.tokens;
+}
+function updateUsageUI() {
+  const rem = getRemainingTokens();
+  const el = document.getElementById('usageText');
+  const fill = document.getElementById('usageFill');
+  if (el) el.textContent = `${rem}/${RATE_LIMIT.max} scans remaining this hour`;
+  if (fill) fill.style.width = `${(rem / RATE_LIMIT.max) * 100}%`;
+}
+
+// ── API keys ─────────────────────────────────────────────
+function getKeys() {
+  return {
+    hf: lsGet('pg_hf_key', ''),
+    gem: lsGet('pg_gem_key', ''),
+  };
+}
+function updateEngineStatus() {
+  const k = getKeys();
+  const hfDot = document.getElementById('hfDot');
+  const gemDot = document.getElementById('gemDot');
+  const hfLbl = document.getElementById('hfStatusLabel');
+  const gemLbl = document.getElementById('gemStatusLabel');
+  if (hfDot && hfLbl) {
+    if (k.hf) { hfDot.className = 'dot green'; hfLbl.style.color = 'var(--safe)'; hfLbl.textContent = 'Ready'; }
+    else { hfDot.className = 'dot yellow'; hfLbl.style.color = 'var(--warn)'; hfLbl.textContent = 'No key'; }
+  }
+  if (gemDot && gemLbl) {
+    if (k.gem) { gemDot.className = 'dot green'; gemLbl.style.color = 'var(--safe)'; gemLbl.textContent = 'Ready'; }
+    else { gemDot.className = 'dot yellow'; gemLbl.style.color = 'var(--warn)'; gemLbl.textContent = 'No key'; }
+  }
+}
+
+// ── Rule engine (ported from rules.ts) ──────────────────
+const BRANDS = {
+  paypal:['paypal.com'],amazon:['amazon.com','amazon.in'],google:['google.com','gmail.com'],
+  microsoft:['microsoft.com','live.com','outlook.com'],apple:['apple.com','icloud.com'],
+  facebook:['facebook.com','fb.com'],netflix:['netflix.com'],bank:['sbi.co.in','hdfcbank.com','icicibank.com'],
+  dhl:['dhl.com'],fedex:['fedex.com'],irs:['irs.gov'],linkedin:['linkedin.com'],
+  twitter:['twitter.com','x.com'],instagram:['instagram.com'],dropbox:['dropbox.com'],
+  uber:['uber.com'],airbnb:['airbnb.com'],spotify:['spotify.com'],zoom:['zoom.us'],slack:['slack.com'],
+};
+const SHORT_DOMAINS = new Set(['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','buff.ly','short.link','rb.gy','cutt.ly']);
+const RISKY_TLDS = new Set(['.xyz','.tk','.ml','.ga','.cf','.gq','.top','.click','.loan','.win','.vip','.icu','.buzz','.cam']);
+const URGENCY = ['urgent','immediate action','verify now','account suspended','limited time','expires today','act now','24 hours','48 hours'];
+const CREDENTIAL = ['enter your password','confirm your password','verify your account','update billing','enter card','ssn','social security'];
+const PRIZE = ['you have won','congratulations','selected winner','claim your prize','free gift','reward'];
+const FEAR = ['account compromised','suspicious activity','unauthorized access','security breach','identity theft'];
+const FORWARD = ['click here','click the link','follow the link','tap here'];
+
+function lev(a, b) {
+  const m = a.length, n = b.length;
+  const dp = Array.from({length: m+1}, (_,i) => Array.from({length: n+1}, (_,j) => i===0?j:j===0?i:0));
+  for (let i=1;i<=m;i++) for (let j=1;j<=n;j++)
+    dp[i][j] = a[i-1]===b[j-1] ? dp[i-1][j-1] : 1+Math.min(dp[i-1][j],dp[i][j-1],dp[i-1][j-1]);
+  return dp[m][n];
+}
+function urlsIn(text) {
+  const r = /https?:\/\/[^\s"'<>]+/gi;
+  return [...new Set(text.match(r)||[])];
+}
+function hostOf(url) {
+  try { return new URL(url).hostname.toLowerCase(); } catch { return url.toLowerCase(); }
+}
+function runRules(text, scanType) {
+  const low = text.toLowerCase();
+  const urls = urlsIn(text);
+  let score = 0;
+  const exhibits = [];
+  const steps = [];
+
+  // URL analysis
+  for (const url of urls) {
+    const host = hostOf(url);
+    const parts = host.split('.');
+    const tld = parts.length>=2 ? '.'+parts[parts.length-1] : '';
+    if (SHORT_DOMAINS.has(host)) {
+      score += 15;
+      exhibits.push({id:'A',title:'URL Shortener Detected',fragment:url,severity:'high',
+        simple:`Short URLs hide the real destination. Scammers use ${host} to disguise malicious links.`,
+        technical:`URL shortener domain: ${host}. Real destination unknown without following link.`});
+    }
+    if (RISKY_TLDS.has(tld)) {
+      score += 10;
+      exhibits.push({id:'B',title:'Risky Domain Extension',fragment:host,severity:'med',
+        simple:`The domain extension "${tld}" is commonly used in phishing attacks.`,
+        technical:`TLD ${tld} flagged as high-risk. Domain: ${host}`});
+    }
+    // Brand impersonation
+    for (const [brand, domains] of Object.entries(BRANDS)) {
+      if (!domains.some(d => host===d||host.endsWith('.'+d))) {
+        if (low.includes(brand) && host.includes(brand) && !domains.some(d=>host===d)) {
+          score += 25;
+          exhibits.push({id:'C',title:`Brand Impersonation: ${brand.charAt(0).toUpperCase()+brand.slice(1)}`,
+            fragment:url,severity:'high',
+            simple:`This link uses "${brand}" in its URL but is NOT an official ${brand} website.`,
+            technical:`Brand ${brand} mentioned but domain ${host} not in verified list: [${domains.join(', ')}]. Levenshtein check triggered.`});
+        }
+        // Typosquatting
+        for (const d of domains) {
+          const base = d.split('.')[0];
+          if (lev(host.replace(/\./g,''),base)<3 && host!==d) {
+            score += 20;
+            exhibits.push({id:'D',title:'Typosquatting Detected',fragment:host,severity:'high',
+              simple:`"${host}" is very similar to the real "${d}" — a classic spoofing trick.`,
+              technical:`Levenshtein distance ${lev(host,d)} between "${host}" and "${d}".`});
+          }
+        }
+      }
+    }
+    // IP address URLs
+    if (/https?:\/\/\d{1,3}(\.\d{1,3}){3}/.test(url)) {
+      score += 20;
+      exhibits.push({id:'E',title:'IP Address URL',fragment:url,severity:'high',
+        simple:'Links using raw IP addresses instead of domain names are extremely suspicious.',
+        technical:`URL uses bare IPv4 address: ${host}`});
+    }
+  }
+
+  // Phrase signals
+  let phraseScore = 0;
+  for (const p of URGENCY) {
+    if (low.includes(p)) {
+      phraseScore += 8;
+      exhibits.push({id:'F',title:'Urgency Language',fragment:p,severity:'med',
+        simple:`Phrase "${p}" creates false urgency — a classic manipulation tactic.`,
+        technical:`Urgency signal: "${p}" detected in message body.`});
+      if (phraseScore >= 16) break;
+    }
+  }
+  for (const p of CREDENTIAL) {
+    if (low.includes(p)) {
+      score += 20;
+      exhibits.push({id:'G',title:'Credential Harvesting Attempt',fragment:p,severity:'high',
+        simple:`"${p}" — legitimate organizations never ask for passwords or card details via message.`,
+        technical:`Credential harvesting phrase detected: "${p}"`});
+      break;
+    }
+  }
+  for (const p of PRIZE) {
+    if (low.includes(p)) {
+      score += 18;
+      exhibits.push({id:'H',title:'Prize/Reward Lure',fragment:p,severity:'high',
+        simple:`"${p}" — prize lures are among the most common phishing tactics.`,
+        technical:`Prize lure phrase: "${p}"`});
+      break;
+    }
+  }
+  for (const p of FEAR) {
+    if (low.includes(p)) {
+      phraseScore += 12;
+      exhibits.push({id:'I',title:'Fear Tactic',fragment:p,severity:'med',
+        simple:`"${p}" — scammers use fear to make victims act without thinking.`,
+        technical:`Fear-based manipulation phrase: "${p}"`});
+      if (phraseScore >= 24) break;
+    }
+  }
+  score += phraseScore;
+
+  // Email-specific: header analysis
+  if (scanType === 'email') {
+    if (!low.includes('dkim-signature') && !low.includes('dkim=pass')) {
+      score += 8; steps.push('No DKIM signature found — spoofing risk elevated');
+    }
+    if (!low.includes('spf=pass')) {
+      score += 6; steps.push('No SPF pass record found');
+    }
+    if (low.includes('from:') && low.includes('@')) {
+      const fromMatch = text.match(/From:\s*.*?<([^>]+)>/i) || text.match(/From:\s*([^\n\r]+@[^\n\r]+)/i);
+      if (fromMatch) {
+        const fromAddr = fromMatch[1].toLowerCase().trim();
+        const fromHost = fromAddr.split('@')[1];
+        for (const [brand, domains] of Object.entries(BRANDS)) {
+          if (low.includes(brand) && fromHost && !domains.some(d=>fromHost===d||fromHost.endsWith('.'+d))) {
+            if (fromHost && fromHost.includes(brand.slice(0,4))) {
+              score += 25;
+              exhibits.push({id:'J',title:'Email Spoofing',fragment:fromAddr,severity:'high',
+                simple:`The "From" address "${fromAddr}" is impersonating ${brand} but is not an official domain.`,
+                technical:`From header domain "${fromHost}" not in ${brand} official domains: [${domains.join(', ')}]`});
+            }
+          }
+        }
+      }
+    }
+  }
+
+  score = Math.min(100, score);
+  const verdict = score<=25?'safe':score<=50?'suspicious':score<=75?'dangerous':'phishing';
+  const confidence = exhibits.length ? Math.min(85, 55 + exhibits.length * 5) : 55;
+
+  // Deduplicate exhibits
+  const seen = new Set();
+  const deduped = exhibits.filter(e => {
+    const k = e.title.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k); return true;
+  }).slice(0,8).map((e,i) => ({...e, id: String.fromCharCode(65+i)}));
+
+  const simple = score<=25
+    ? 'No significant phishing indicators found. This content appears legitimate.'
+    : score<=50
+    ? `${deduped.length} suspicious signal(s) detected. Treat with caution.`
+    : score<=75
+    ? `Multiple phishing indicators found. This is likely malicious.`
+    : 'High confidence phishing detected. Do NOT click links or provide information.';
+
+  steps.unshift('Input sanitized and validated', 'URL pattern extraction', 'Brand impersonation check', 'Phrase analysis complete');
+  steps.push(`Final risk score: ${score}/100 (${verdict})`);
+
+  return {
+    risk_score: score, confidence, verdict, needs_human_review: score>=26&&score<=74,
+    human_review_reason: score>=26&&score<=74 ? 'Score in ambiguous range — human review recommended.' : '',
+    exhibits: deduped, thinking_steps: steps, simple_summary: simple,
+    technical_summary: `Rule engine: ${deduped.length} signals, score=${score}, verdict=${verdict}`,
+    what_to_do: score<=25 ? ['This content appears safe. Still exercise normal caution.']
+      : score<=50 ? ['Do not click any links', 'Verify sender identity independently', 'Report to IT/security if work-related']
+      : ['Do NOT click any links', 'Do NOT provide personal information', 'Block the sender', 'Report to your email provider', 'Delete immediately'],
+    target_brand: 'none', attack_type: deduped.length ? 'phishing' : 'none',
+    engine_used: ['Rules'],
+  };
+}
+
+// ── HuggingFace API calls ────────────────────────────────
+const HF_MODELS = {
+  zeroShot: 'https://api-inference.huggingface.co/models/facebook/bart-large-mnli',
+  spamDetect: 'https://api-inference.huggingface.co/models/mrm8488/bert-tiny-finetuned-sms-spam-detection',
+  sentiment: 'https://api-inference.huggingface.co/models/distilbert-base-uncased-finetuned-sst-2-english',
+};
+const PHISHING_LABELS = ['phishing attack','legitimate message','spam','urgent scam','credential theft'];
+
+async function hfPost(url, body, apiKey, timeoutMs=15000) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    clearTimeout(tid);
+    if (!resp.ok) {
+      if (resp.status === 503) return { ok: false, err: 'Model loading (503) — try again in 30s' };
+      return { ok: false, err: `HTTP ${resp.status}` };
+    }
+    return { ok: true, data: await resp.json() };
+  } catch(e) {
+    clearTimeout(tid);
+    return { ok: false, err: e.name === 'AbortError' ? 'Timeout (15s)' : e.message };
+  }
+}
+
+function extractFragment(text, keyword, windowSize=80) {
+  const idx = text.toLowerCase().indexOf(keyword.toLowerCase());
+  if (idx === -1) return null;
+  const start = Math.max(0, idx - 20);
+  const end = Math.min(text.length, idx + windowSize);
+  return text.slice(start, end).trim();
+}
+
+async function analyzeWithHF(content, scanType, apiKey) {
+  if (!apiKey) return { ok: false, err: 'No HuggingFace API key' };
+  const text = content.slice(0, 1500);
+
+  const [zsR, spamR, sentR] = await Promise.allSettled([
+    hfPost(HF_MODELS.zeroShot, { inputs: text, parameters: { candidate_labels: PHISHING_LABELS, multi_label: false } }, apiKey),
+    hfPost(HF_MODELS.spamDetect, { inputs: text }, apiKey),
+    hfPost(HF_MODELS.sentiment, { inputs: text }, apiKey),
+  ]);
+
+  const zs = zsR.status==='fulfilled' && zsR.value.ok ? zsR.value.data : null;
+  const spam = spamR.status==='fulfilled' && spamR.value.ok ? spamR.value.data : null;
+  const sent = sentR.status==='fulfilled' && sentR.value.ok ? sentR.value.data : null;
+
+  if (!zs && !spam) return { ok: false, err: 'All HF models failed' };
+
+  const exhibits = [];
+  let scoreSum = 0;
+
+  // Zero-shot classifier
+  if (zs && zs.labels && zs.scores) {
+    const phishIdx = zs.labels.indexOf('phishing attack');
+    const credIdx = zs.labels.indexOf('credential theft');
+    const spamIdx2 = zs.labels.indexOf('spam');
+    const urgIdx = zs.labels.indexOf('urgent scam');
+    const phishScore = phishIdx>=0 ? zs.scores[phishIdx] : 0;
+    const credScore = credIdx>=0 ? zs.scores[credIdx] : 0;
+    const spamScore2 = spamIdx2>=0 ? zs.scores[spamIdx2] : 0;
+    const urgScore = urgIdx>=0 ? zs.scores[urgIdx] : 0;
+    const maxScore = Math.max(phishScore, credScore, spamScore2, urgScore);
+    scoreSum += Math.round(maxScore * 60);
+    if (maxScore > 0.4) {
+      const topLabel = zs.labels[zs.scores.indexOf(Math.max(...zs.scores))];
+      exhibits.push({
+        id:'A', title:`Zero-Shot AI: ${topLabel.charAt(0).toUpperCase()+topLabel.slice(1)}`,
+        fragment: extractFragment(text, 'click') || extractFragment(text, 'urgent') || text.slice(0,80),
+        severity: maxScore>0.7?'high':maxScore>0.5?'med':'low',
+        simple: `AI classified this as "${topLabel}" with ${(maxScore*100).toFixed(0)}% probability.`,
+        technical: `facebook/bart-large-mnli zero-shot: ${JSON.stringify(Object.fromEntries(zs.labels.map((l,i)=>[l,(zs.scores[i]*100).toFixed(1)+'%'])))}`
+      });
+    }
+  }
+
+  // Spam detector
+  if (spam) {
+    const flat = Array.isArray(spam[0]) ? spam[0] : spam;
+    const spamLabel = flat.find && flat.find(x=>x.label==='LABEL_1');
+    if (spamLabel && spamLabel.score > 0.5) {
+      scoreSum += Math.round(spamLabel.score * 25);
+      exhibits.push({
+        id:'B', title:'Spam Detection Model',
+        fragment: text.slice(0,100),
+        severity: spamLabel.score>0.8?'high':'med',
+        simple: `BERT spam classifier flagged this with ${(spamLabel.score*100).toFixed(0)}% spam probability.`,
+        technical: `mrm8488/bert-tiny-finetuned-sms-spam-detection: SPAM=${(spamLabel.score*100).toFixed(2)}%`
+      });
+    }
+  }
+
+  // Sentiment (negative/NEGATIVE → fear/urgency)
+  if (sent) {
+    const flat = Array.isArray(sent[0]) ? sent[0] : sent;
+    const neg = flat.find && flat.find(x=>x.label==='NEGATIVE');
+    if (neg && neg.score > 0.85) {
+      scoreSum += Math.round(neg.score * 10);
+      exhibits.push({
+        id:'C', title:'High-Negative Sentiment',
+        fragment: text.slice(0,100),
+        severity: 'low',
+        simple: `Strongly negative language (${(neg.score*100).toFixed(0)}%) detected — consistent with fear/urgency manipulation.`,
+        technical: `distilbert sentiment: NEGATIVE=${(neg.score*100).toFixed(2)}%`
+      });
+    }
+  }
+
+  const finalScore = Math.min(100, scoreSum);
+  const verdict = finalScore<=25?'safe':finalScore<=50?'suspicious':finalScore<=75?'dangerous':'phishing';
+  const confidence = exhibits.length ? Math.min(88, 50 + exhibits.length*10) : 50;
+
+  return {
+    ok: true,
+    data: {
+      risk_score: finalScore, confidence, verdict,
+      needs_human_review: finalScore>=26 && finalScore<=74,
+      human_review_reason: 'HuggingFace AI result — consider cross-validating.',
+      exhibits: exhibits.slice(0,6),
+      thinking_steps: [
+        'HuggingFace Inference API called (free tier)',
+        zs ? `Zero-shot MNLI: top label "${zs.labels[0]}" (${(zs.scores[0]*100).toFixed(0)}%)` : 'Zero-shot model unavailable',
+        spam ? 'SMS spam BERT model responded' : 'Spam model unavailable',
+        sent ? 'Sentiment model responded' : 'Sentiment model unavailable',
+        `Combined HF risk: ${finalScore}/100`,
+      ],
+      simple_summary: `HuggingFace AI analysis: ${exhibits.length} signal(s). Risk ${finalScore}/100.`,
+      technical_summary: `HF models: bart-large-mnli, bert-tiny-sms-spam, distilbert-sst2. Score: ${finalScore}`,
+      what_to_do: finalScore<=25 ? ['Content appears safe per HuggingFace AI']
+        : ['Do not click links', 'Verify sender independently', 'Report suspicious content'],
+      target_brand: 'none', attack_type: exhibits.length?'phishing':'none',
+      engine_used: ['HuggingFace AI'],
+    }
+  };
+}
+
+// ── Gemini API call ──────────────────────────────────────
+async function analyzeWithGemini(content, imageBase64, imageMime, apiKey) {
+  if (!apiKey) return { ok: false, err: 'No Gemini API key' };
+  const model = 'gemini-2.0-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const prompt = `You are PhishGuard AI, a cybersecurity expert analyzing potential phishing content.
+Analyze this ${imageBase64?'screenshot':'message'} and return a JSON object with EXACTLY these fields:
+{
+  "risk_score": <0-100 integer>,
+  "confidence": <0-100 integer>,
+  "verdict": <"safe"|"suspicious"|"dangerous"|"phishing">,
+  "needs_human_review": <boolean>,
+  "human_review_reason": "<string>",
+  "simple_summary": "<1-2 sentence plain English summary>",
+  "technical_summary": "<technical details>",
+  "what_to_do": ["<action1>", "<action2>"],
+  "target_brand": "<brand name or 'none'>",
+  "attack_type": "<phishing|spear-phishing|smishing|qr-phishing|none>",
+  "exhibits": [
+    {
+      "title": "<short title>",
+      "fragment": "<exact text fragment from source, max 120 chars>",
+      "severity": "<low|med|high>",
+      "simple": "<plain language explanation>",
+      "technical": "<technical detail>"
+    }
+  ]
+}
+
+IMPORTANT: exhibits.fragment MUST be exact text found in the source. Return pure JSON only, no markdown.
+
+${imageBase64 ? 'Screenshot content:' : 'Content to analyze:'}
+${imageBase64 ? '' : content}`;
+
+  const parts = [{ text: prompt }];
+  if (imageBase64) {
+    parts.push({ inline_data: { mime_type: imageMime, data: imageBase64 } });
+    parts[0].text = prompt.replace('Content to analyze:\n', '');
+  }
+
+  try {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 20000);
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, maxOutputTokens: 1500 } }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(tid);
+    if (!resp.ok) return { ok: false, err: `Gemini HTTP ${resp.status}` };
+    const data = await resp.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const cleaned = rawText.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim();
+    try {
+      const parsed = JSON.parse(cleaned);
+      // Validate fragments exist in content
+      if (content && parsed.exhibits) {
+        parsed.exhibits = parsed.exhibits.filter(e => !e.fragment || content.includes(e.fragment.slice(0,20)));
+      }
+      return { ok: true, data: { ...parsed, engine_used: ['Gemini AI'] } };
+    } catch { return { ok: false, err: 'Gemini JSON parse failed' }; }
+  } catch(e) {
+    return { ok: false, err: e.name==='AbortError' ? 'Gemini timeout' : e.message };
+  }
+}
+
+// ── Merge AI results ─────────────────────────────────────
+function mergeResults(ruleResult, hfResult, gemResult, content) {
+  // Both succeeded → dual-AI cross-validation
+  if (hfResult && gemResult) {
+    const diff = Math.abs(hfResult.risk_score - gemResult.risk_score);
+    const blended = Math.round(gemResult.risk_score * 0.55 + hfResult.risk_score * 0.45);
+    const score = Math.min(100, ruleResult.risk_score>=70 ? Math.max(ruleResult.risk_score, blended) : blended);
+    const verdict = score<=25?'safe':score<=50?'suspicious':score<=75?'dangerous':'phishing';
+    const confidence = Math.min(95, Math.round(gemResult.confidence*0.55 + hfResult.confidence*0.45));
+    const finalConf = diff>20 ? Math.min(confidence, 70) : confidence;
+    const seen = new Set();
+    const allExhibits = [...(ruleResult.exhibits||[]), ...(hfResult.exhibits||[]), ...(gemResult.exhibits||[])]
+      .filter(e => { const k = e.title.toLowerCase(); if(seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0,10).map((e,i) => ({...e, id: String.fromCharCode(65+i)}));
+    return {
+      risk_score: score, confidence: finalConf, verdict,
+      needs_human_review: diff>20 || finalConf<80 || (score>=26&&score<=74),
+      human_review_reason: diff>20 ? `HuggingFace scored ${hfResult.risk_score} and Gemini scored ${gemResult.risk_score} — they disagree by ${diff} points.` : (gemResult.human_review_reason||''),
+      exhibits: allExhibits,
+      thinking_steps: [
+        'Input validated', 'Rule engine complete',
+        `HuggingFace AI: risk=${hfResult.risk_score} conf=${hfResult.confidence}%`,
+        `Gemini AI: risk=${gemResult.risk_score} conf=${gemResult.confidence}%`,
+        diff>20 ? `⚠️ AIs disagree by ${diff}pts — confidence capped, review flagged` : `✓ AIs agree within ${diff}pts`,
+        `Blended score: ${score}/100 → ${verdict}`,
+        'Evidence fragments validated',
+      ],
+      simple_summary: gemResult.simple_summary || hfResult.simple_summary,
+      technical_summary: `Dual-AI: HF=${hfResult.risk_score}, Gemini=${gemResult.risk_score}, Rules=${ruleResult.risk_score}, Blended=${score}`,
+      what_to_do: gemResult.what_to_do?.length ? gemResult.what_to_do : hfResult.what_to_do,
+      target_brand: gemResult.target_brand||hfResult.target_brand||'none',
+      attack_type: gemResult.attack_type||hfResult.attack_type||'none',
+      engine_used: ['HuggingFace AI','Gemini AI','Rules'],
+    };
+  }
+  // HF only
+  if (hfResult) {
+    const score = Math.min(100, Math.round(ruleResult.risk_score*0.3 + hfResult.risk_score*0.7));
+    const verdict = score<=25?'safe':score<=50?'suspicious':score<=75?'dangerous':'phishing';
+    return { ...hfResult, risk_score: score, verdict,
+      exhibits: [...(ruleResult.exhibits||[]), ...(hfResult.exhibits||[])].slice(0,8).map((e,i)=>({...e,id:String.fromCharCode(65+i)})),
+      thinking_steps: [...(ruleResult.thinking_steps||[]), ...(hfResult.thinking_steps||[])],
+      engine_used: ['HuggingFace AI','Rules'] };
+  }
+  // Gemini only
+  if (gemResult) {
+    const score = Math.min(100, Math.round(ruleResult.risk_score*0.3 + gemResult.risk_score*0.7));
+    const verdict = score<=25?'safe':score<=50?'suspicious':score<=75?'dangerous':'phishing';
+    return { ...gemResult, risk_score: score, verdict,
+      exhibits: [...(ruleResult.exhibits||[]), ...(gemResult.exhibits||[])].slice(0,8).map((e,i)=>({...e,id:String.fromCharCode(65+i)})),
+      thinking_steps: [...(ruleResult.thinking_steps||[]), ...(gemResult.thinking_steps||[])],
+      engine_used: ['Gemini AI','Rules'] };
+  }
+  // Rules only
+  return { ...ruleResult, engine_used: ['Rules'] };
+}
+
+// ── Scan orchestrator ────────────────────────────────────
+async function runScan(content, scanType, imageBase64, imageMime) {
+  const keys = getKeys();
+
+  // Rule engine (always runs)
+  const ruleResult = runRules(content || '', scanType);
+
+  // HF and Gemini in parallel
+  const [hfAttempt, gemAttempt] = await Promise.allSettled([
+    analyzeWithHF(content, scanType, keys.hf),
+    analyzeWithGemini(content, imageBase64, imageMime, keys.gem),
+  ]);
+
+  const hfData = hfAttempt.status==='fulfilled' && hfAttempt.value.ok ? hfAttempt.value.data : null;
+  const gemData = gemAttempt.status==='fulfilled' && gemAttempt.value.ok ? gemAttempt.value.data : null;
+  const hfErr = hfAttempt.status==='fulfilled' ? hfAttempt.value.err : hfAttempt.reason?.message;
+  const gemErr = gemAttempt.status==='fulfilled' ? gemAttempt.value.err : gemAttempt.reason?.message;
+
+  const result = mergeResults(ruleResult, hfData, gemData, content);
+  result.hfError = hfErr;
+  result.gemError = gemErr;
+  return result;
+}
+
+// ── History ──────────────────────────────────────────────
+function saveHistory(scanType, content, result) {
+  const hist = lsGet('pg_history', []);
+  hist.unshift({
+    id: Date.now(), ts: new Date().toISOString(),
+    type: scanType,
+    preview: content.slice(0, 80),
+    risk_score: result.risk_score,
+    verdict: result.verdict,
+    result,
+  });
+  lsSet('pg_history', hist.slice(0, 50));
+}
+function renderHistory() {
+  const hist = lsGet('pg_history', []);
+  const el = document.getElementById('historyList');
+  if (!el) return;
+  if (!hist.length) {
+    el.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><p>No scans yet. Try scanning something!</p></div>';
+    return;
+  }
+  el.innerHTML = hist.map(h => {
+    const col = h.verdict==='safe'?'var(--safe)':h.verdict==='suspicious'?'var(--warn)':h.verdict==='dangerous'?'var(--danger)':'var(--phish)';
+    return `<div class="history-item" onclick="loadHistoryResult(${h.id})">
+      <div class="history-score-badge" style="color:${col}">${h.risk_score}</div>
+      <div class="history-info">
+        <div class="history-preview">${escHtml(h.preview)}</div>
+        <div class="history-meta">${h.type} · ${new Date(h.ts).toLocaleString()}</div>
+      </div>
+      <div class="verdict-pill" style="font-size:11px;padding:3px 8px;background:${col}22;color:${col};border-radius:10px;font-weight:700;">${h.verdict.toUpperCase()}</div>
+    </div>`;
+  }).join('');
+}
+window.loadHistoryResult = function(id) {
+  const hist = lsGet('pg_history', []);
+  const item = hist.find(h => h.id === id);
+  if (!item) return;
+  showView('scanner');
+  displayResults(item.result, item.preview);
+};
+
+// ── UI helpers ───────────────────────────────────────────
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function toast(msg, type='') {
+  const c = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+function setSpinner(id, on) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = !on;
+}
+function setBtnDisabled(id, dis) {
+  const el = document.getElementById(id);
+  if (el) el.disabled = dis;
+}
+
+// ── Gauge animation ──────────────────────────────────────
+function animateGauge(score) {
+  const arc = document.getElementById('gaugeArc');
+  const scoreEl = document.getElementById('gaugeScore');
+  if (!arc || !scoreEl) return;
+  const total = 283;
+  const offset = total - (total * score / 100);
+  const color = score<=25?'var(--safe)':score<=50?'var(--warn)':score<=75?'var(--danger)':'var(--phish)';
+  arc.style.stroke = color;
+  arc.style.strokeDashoffset = offset;
+  // Count up
+  let current = 0;
+  const step = Math.ceil(score / 40);
+  const timer = setInterval(() => {
+    current = Math.min(current + step, score);
+    scoreEl.textContent = current;
+    if (current >= score) clearInterval(timer);
+  }, 30);
+}
+
+// ── Thinking feed ────────────────────────────────────────
+let feedTimer = null;
+function showThinkingFeed(steps) {
+  const feed = document.getElementById('thinkingFeed');
+  const pulse = document.getElementById('thinkingPulse');
+  if (!feed) return;
+  feed.innerHTML = '';
+  if (feedTimer) clearInterval(feedTimer);
+  let i = 0;
+  const now = new Date();
+  function addLine() {
+    if (i >= steps.length) { if(pulse) pulse.style.display='none'; return; }
+    const line = document.createElement('div');
+    line.className = 'feed-line';
+    line.style.animationDelay = `${i * 0.05}s`;
+    const msgType = steps[i].startsWith('⚠️')||steps[i].startsWith('Error')||steps[i].includes('failed') ? 'warn'
+      : steps[i].startsWith('✓')||steps[i].toLowerCase().includes('safe')||steps[i].includes('ok') ? 'ok'
+      : '';
+    const ts = new Date(now.getTime() + i*180).toLocaleTimeString('en',{hour12:false});
+    line.innerHTML = `<span class="ts">${ts}</span><span class="msg ${msgType}">${escHtml(steps[i])}</span>`;
+    feed.appendChild(line);
+    feed.scrollTop = feed.scrollHeight;
+    i++;
+  }
+  feedTimer = setInterval(addLine, 200);
+  addLine();
+}
+
+// ── Exhibit cards ─────────────────────────────────────────
+function renderExhibits(exhibits) {
+  const wrap = document.getElementById('exhibitsWrap');
+  if (!wrap) return;
+  const title = wrap.querySelector('.exhibits-title');
+  wrap.innerHTML = '';
+  if (title) wrap.appendChild(title);
+  else {
+    const t = document.createElement('div');
+    t.className = 'exhibits-title';
+    t.setAttribute('data-i18n','exhibits_title');
+    t.textContent = t(exhibits_title||'Evidence Exhibits');
+    wrap.appendChild(t);
+  }
+  if (!exhibits || !exhibits.length) {
+    const none = document.createElement('div');
+    none.style.cssText = 'font-size:13px;color:var(--text-dim);padding:8px 0;';
+    none.textContent = 'No evidence exhibits — content appears clean.';
+    wrap.appendChild(none);
+    return;
+  }
+  exhibits.forEach((ex, idx) => {
+    const card = document.createElement('div');
+    card.className = 'exhibit-card';
+    card.style.animationDelay = `${idx * 0.15}s`;
+    const sevClass = ex.severity==='high'?'high':ex.severity==='med'?'med':'low';
+    card.innerHTML = `
+      <div class="exhibit-header">
+        <span class="exhibit-badge">EXHIBIT ${ex.id||String.fromCharCode(65+idx)}</span>
+        <span class="exhibit-title">${escHtml(ex.title||'')}</span>
+        <span class="exhibit-sev ${sevClass}">${(ex.severity||'med').toUpperCase()}</span>
+      </div>
+      <div class="exhibit-body">
+        ${ex.fragment ? `<div class="exhibit-fragment">${escHtml(ex.fragment)}</div>` : ''}
+        <div class="exhibit-explain">${escHtml(ex.simple||'')} <strong>${escHtml(ex.technical||'')}</strong></div>
+      </div>`;
+    wrap.appendChild(card);
+  });
+}
+
+// ── Display full result ───────────────────────────────────
+function displayResults(result, originalContent) {
+  const panel = document.getElementById('resultsPanel');
+  if (!panel) return;
+  panel.hidden = false;
+
+  // Verdict pill
+  const pill = document.getElementById('verdictPill');
+  if (pill) {
+    const col = result.verdict==='safe'?'var(--safe)':result.verdict==='suspicious'?'var(--warn)':result.verdict==='dangerous'?'var(--danger)':'var(--phish)';
+    pill.style.background = col+'22';
+    pill.style.color = col;
+    pill.style.border = `1px solid ${col}`;
+    pill.textContent = result.verdict.toUpperCase();
+  }
+
+  // Gauge
+  animateGauge(result.risk_score || 0);
+
+  // Confidence
+  const confFill = document.getElementById('confFill');
+  const confVal = document.getElementById('confVal');
+  if (confFill) confFill.style.width = `${result.confidence||0}%`;
+  if (confVal) confVal.textContent = `${result.confidence||0}%`;
+
+  // Thinking feed
+  showThinkingFeed(result.thinking_steps || []);
+
+  // Exhibits
+  renderExhibits(result.exhibits || []);
+
+  // Summary
+  const sumWrap = document.getElementById('summaryWrap');
+  if (sumWrap) {
+    const wtd = (result.what_to_do||[]).map(a=>`<li>${escHtml(a)}</li>`).join('');
+    sumWrap.innerHTML = `
+      <div class="summary-card" style="grid-column:1/-1">
+        <div class="summary-card-title">Plain English Summary</div>
+        <p>${escHtml(result.simple_summary||'')}</p>
+      </div>
+      <div class="summary-card">
+        <div class="summary-card-title">What To Do</div>
+        <ul class="what-to-do-list">${wtd}</ul>
+      </div>
+      <div class="summary-card">
+        <div class="summary-card-title">Attack Details</div>
+        <p><strong>Type:</strong> ${escHtml(result.attack_type||'none')}<br>
+           <strong>Brand:</strong> ${escHtml(result.target_brand||'none')}</p>
+      </div>`;
+  }
+
+  // Engines used
+  const engRow = document.getElementById('enginesRow');
+  if (engRow) {
+    engRow.innerHTML = (result.engine_used||[]).map(e=>
+      `<div class="engine-pill">
+        <div class="dot ${e.includes('Gemini')||e.includes('HuggingFace')?'green':'green'}"></div>
+        ${escHtml(e)}
+      </div>`
+    ).join('');
+  }
+
+  // HITL
+  if (result.needs_human_review) {
+    setTimeout(() => showHITL(result), 600);
+  }
+
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── HITL modal ────────────────────────────────────────────
+let currentResult = null;
+function showHITL(result) {
+  currentResult = result;
+  const overlay = document.getElementById('hitlOverlay');
+  const reason = document.getElementById('hitlReason');
+  const tech = document.getElementById('hitlTechnical');
+  if (reason) reason.textContent = result.human_review_reason || 'AI confidence is low. Please verify this content manually.';
+  if (tech) tech.textContent = result.technical_summary || '';
+  if (overlay) overlay.classList.add('open');
+}
+function closeHITL() {
+  const overlay = document.getElementById('hitlOverlay');
+  if (overlay) overlay.classList.remove('open');
+  const detail = document.getElementById('hitlDetail');
+  if (detail) detail.classList.remove('open');
+}
+document.getElementById('hitlScam')?.addEventListener('click', () => {
+  toast('Marked as SCAM — result confirmed as phishing.', 'error');
+  closeHITL();
+});
+document.getElementById('hitlSafe')?.addEventListener('click', () => {
+  toast('Marked as SAFE — result overridden.', 'success');
+  closeHITL();
+});
+document.getElementById('hitlMore')?.addEventListener('click', () => {
+  const detail = document.getElementById('hitlDetail');
+  if (detail) detail.classList.toggle('open');
+  const btn = document.getElementById('hitlMore');
+  if (btn) btn.textContent = detail?.classList.contains('open') ? '▲ Hide Details' : '📄 Show Technical Details';
+});
+document.getElementById('hitlOverlay')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeHITL();
+});
+
+// ── Main scan entry points ────────────────────────────────
+async function doScan(content, scanType, imageBase64, imageMime, spinnerId, btnId) {
+  if (!content.trim() && !imageBase64) { toast('Please enter content to scan.', 'error'); return; }
+  if (!consumeToken()) {
+    toast('Rate limit reached. 5 scans per hour on free tier. Try again later.', 'error'); return;
+  }
+  updateUsageUI();
+  setSpinner(spinnerId, true);
+  setBtnDisabled(btnId, true);
+  try {
+    const result = await runScan(content, scanType, imageBase64, imageMime);
+    saveHistory(scanType, content || '[image scan]', result);
+    displayResults(result, content);
+    if (!getKeys().hf && !getKeys().gem) {
+      toast('⚙️ Add API keys in Settings to enable full AI analysis!', '');
+    }
+  } catch(e) {
+    toast(`Scan error: ${e.message}`, 'error');
+    console.error(e);
+  } finally {
+    setSpinner(spinnerId, false);
+    setBtnDisabled(btnId, false);
+  }
+}
+
+// Email scan
+document.getElementById('scanEmailBtn')?.addEventListener('click', () => {
+  const content = document.getElementById('emailInput')?.value || '';
+  doScan(content, 'email', null, null, 'emailSpinner', 'scanEmailBtn');
+});
+document.getElementById('demoEmailBtn')?.addEventListener('click', () => {
+  const el = document.getElementById('emailInput');
+  if (el) el.value = `From: support@paypa1.com
+Reply-To: noreply@paypal-secure-verify.tk
+Subject: Urgent: Your PayPal account has been SUSPENDED
+
+Dear Valued Customer,
+
+We have detected SUSPICIOUS ACTIVITY on your PayPal account. Your account has been suspended pending verification.
+
+You must verify your account within 24 hours or your account will be permanently deleted.
+
+CLICK HERE IMMEDIATELY: http://bit.ly/paypal-verify-2024
+
+Please provide:
+- Full name
+- Social Security Number
+- Credit card number and CVV
+- Online banking password
+
+PayPal Security Team`;
+  toast('Demo content loaded. Click Scan Now!');
+});
+
+// WhatsApp scan
+document.getElementById('scanWhatsappBtn')?.addEventListener('click', () => {
+  const content = document.getElementById('whatsappInput')?.value || '';
+  doScan(content, 'whatsapp', null, null, 'whatsappSpinner', 'scanWhatsappBtn');
+});
+document.getElementById('demoWhatsappBtn')?.addEventListener('click', () => {
+  const el = document.getElementById('whatsappInput');
+  if (el) el.value = 'URGENT: Your SBI Bank account has been locked due to suspicious activity. Verify NOW at: http://sbi-secure-login.xyz/verify or lose access permanently. Call 09876543210';
+  toast('Demo content loaded. Click Scan Now!');
+});
+
+// Image scan
+let imageScanData = null;
+function setupImageDrop() {
+  const zone = document.getElementById('imageDropZone');
+  const input = document.getElementById('imageFile');
+  const preview = document.getElementById('imagePreview');
+  if (!zone || !input) return;
+  function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) { toast('Please upload an image file.', 'error'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      const base64 = dataUrl.split(',')[1];
+      imageScanData = { base64, mime: file.type };
+      if (preview) { preview.src = dataUrl; preview.hidden = false; }
+    };
+    reader.readAsDataURL(file);
+  }
+  input.addEventListener('change', () => input.files?.[0] && handleFile(input.files[0]));
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault(); zone.classList.remove('dragover');
+    handleFile(e.dataTransfer?.files?.[0]);
+  });
+}
+setupImageDrop();
+document.getElementById('scanImageBtn')?.addEventListener('click', () => {
+  const caption = document.getElementById('imageCaption')?.value || '';
+  const content = caption;
+  const img = imageScanData;
+  doScan(content, 'image', img?.base64, img?.mime, 'imageSpinner', 'scanImageBtn');
+});
+
+// QR scan
+let qrDecodedUrl = null;
+function setupQrDrop() {
+  const zone = document.getElementById('qrDropZone');
+  const input = document.getElementById('qrFile');
+  const preview = document.getElementById('qrPreview');
+  const decoded = document.getElementById('qrDecoded');
+  const scanBtn = document.getElementById('scanQrBtn');
+  if (!zone || !input) return;
+  function handleQrFile(file) {
+    if (!file || !file.type.startsWith('image/')) { toast('Please upload a QR code image.', 'error'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      if (preview) { preview.src = dataUrl; preview.hidden = false; }
+      // Decode QR using jsQR
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width; canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = typeof jsQR !== 'undefined' ? jsQR(imageData.data, imageData.width, imageData.height) : null;
+        if (code) {
+          qrDecodedUrl = code.data;
+          if (decoded) { decoded.textContent = `Decoded: ${qrDecodedUrl}`; decoded.hidden = false; }
+          if (scanBtn) scanBtn.disabled = false;
+          toast('QR decoded successfully!', 'success');
+        } else {
+          toast('Could not decode QR code. Try a clearer image.', 'error');
+          if (decoded) { decoded.textContent = 'QR decode failed — try a higher-resolution image.'; decoded.hidden = false; }
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  }
+  input.addEventListener('change', () => input.files?.[0] && handleQrFile(input.files[0]));
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault(); zone.classList.remove('dragover');
+    handleQrFile(e.dataTransfer?.files?.[0]);
+  });
+}
+setupQrDrop();
+document.getElementById('scanQrBtn')?.addEventListener('click', () => {
+  if (!qrDecodedUrl) { toast('Please upload a QR code first.', 'error'); return; }
+  doScan(qrDecodedUrl, 'qr', null, null, 'qrSpinner', 'scanQrBtn');
+});
+
+// ── Tab navigation ────────────────────────────────────────
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tabId));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id===`tab-${tabId}`));
+}
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+// ── View navigation ───────────────────────────────────────
+function showView(viewId) {
+  document.querySelectorAll('[id^="view-"]').forEach(v => v.hidden = true);
+  const target = document.getElementById(`view-${viewId}`);
+  if (target) target.hidden = false;
+  document.querySelectorAll('.nav-item').forEach(n => {
+    n.classList.toggle('active', n.dataset.view===viewId);
+  });
+  if (viewId === 'history') renderHistory();
+}
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    const view = item.dataset.view;
+    const tab = item.dataset.tab;
+    if (view === 'scanner' && tab) { showView('scanner'); switchTab(tab); }
+    else if (view) showView(view);
+    // Mobile: close sidebar
+    const sb = document.getElementById('sidebar');
+    if (sb && window.innerWidth <= 700) sb.classList.remove('open');
+  });
+});
+
+// ── Settings ─────────────────────────────────────────────
+document.getElementById('settingsBtn')?.addEventListener('click', () => {
+  const view = document.getElementById('view-settings');
+  const isHidden = view?.hidden;
+  document.querySelectorAll('[id^="view-"]').forEach(v => v.hidden = true);
+  if (isHidden) {
+    view.hidden = false;
+    // Populate current keys
+    const keys = getKeys();
+    const hfInput = document.getElementById('hfKeyInput');
+    const gemInput = document.getElementById('gemKeyInput');
+    if (hfInput && keys.hf) hfInput.value = keys.hf;
+    if (gemInput && keys.gem) gemInput.value = keys.gem;
+  } else {
+    document.getElementById('view-scanner').hidden = false;
+  }
+});
+document.getElementById('saveKeysBtn')?.addEventListener('click', () => {
+  const hf = document.getElementById('hfKeyInput')?.value.trim();
+  const gem = document.getElementById('gemKeyInput')?.value.trim();
+  lsSet('pg_hf_key', hf || '');
+  lsSet('pg_gem_key', gem || '');
+  updateEngineStatus();
+  toast('API keys saved!', 'success');
+});
+document.getElementById('clearKeysBtn')?.addEventListener('click', () => {
+  lsSet('pg_hf_key', '');
+  lsSet('pg_gem_key', '');
+  const hfInput = document.getElementById('hfKeyInput');
+  const gemInput = document.getElementById('gemKeyInput');
+  if (hfInput) hfInput.value = '';
+  if (gemInput) gemInput.value = '';
+  updateEngineStatus();
+  toast('API keys cleared.', '');
+});
+
+// ── Language ──────────────────────────────────────────────
+document.querySelectorAll('.lang-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    lang = btn.dataset.lang;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang===lang));
+    applyI18n();
+    toast(`Language: ${btn.textContent}`);
+  });
+});
+
+// ── Mobile menu ───────────────────────────────────────────
+document.getElementById('menuBtn')?.addEventListener('click', () => {
+  const sb = document.getElementById('sidebar');
+  if (sb) sb.classList.toggle('open');
+});
+
+// ── Init ──────────────────────────────────────────────────
+updateUsageUI();
+updateEngineStatus();
+applyI18n();
+
+})();
+</script>
